@@ -1,0 +1,82 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch: # Allows manual triggering
+
+jobs:
+  build:
+    name: Build iOS App
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Set up Xcode
+      uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: latest-stable
+        
+    - name: Show Xcode version
+      run: xcodebuild -version
+      
+    - name: Show available SDKs
+      run: xcodebuild -showsdks
+      
+    - name: List available schemes
+      run: xcodebuild -list -project OpenParsec.xcodeproj
+      
+    - name: Clean build folder
+      run: xcodebuild clean -project OpenParsec.xcodeproj -scheme OpenParsec
+      
+    - name: Build for simulator
+      run: |
+        xcodebuild build \
+          -project OpenParsec.xcodeproj \
+          -scheme OpenParsec \
+          -destination 'platform=iOS Simulator,name=iPhone 15,OS=latest' \
+          -configuration Debug \
+          CODE_SIGNING_ALLOWED=NO \
+          ONLY_ACTIVE_ARCH=YES
+          
+    - name: Archive for device (Release)
+      run: |
+        xcodebuild archive \
+          -project OpenParsec.xcodeproj \
+          -scheme OpenParsec \
+          -destination 'generic/platform=iOS' \
+          -archivePath build/OpenParsec.xcarchive \
+          -configuration Release \
+          CODE_SIGNING_ALLOWED=NO \
+          DEVELOPMENT_TEAM="" \
+          PROVISIONING_PROFILE=""
+      continue-on-error: true # Archive might fail without proper code signing setup
+      
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: build-artifacts
+        path: |
+          build/
+          DerivedData/
+        retention-days: 7
+        
+    - name: Build summary
+      run: |
+        echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
+        echo "✅ Simulator build completed successfully" >> $GITHUB_STEP_SUMMARY
+        if [ -f "build/OpenParsec.xcarchive/Info.plist" ]; then
+          echo "✅ Archive created successfully" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "⚠️ Archive creation skipped (requires code signing setup)" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Next Steps for Production" >> $GITHUB_STEP_SUMMARY
+        echo "- Set up code signing certificates and provisioning profiles" >> $GITHUB_STEP_SUMMARY
+        echo "- Configure DEVELOPMENT_TEAM and PROVISIONING_PROFILE" >> $GITHUB_STEP_SUMMARY
+        echo "- Add secrets for App Store Connect API key (for distribution)" >> $GITHUB_STEP_SUMMARY
